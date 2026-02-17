@@ -4,8 +4,11 @@ import 'package:weather_app/controllers/weather_controller.dart';
 import 'package:weather_app/utils/app_colors.dart';
 import 'package:weather_app/widgets/daily_forecast_list.dart';
 import 'package:weather_app/widgets/hourly_forecast_list.dart';
+import 'package:weather_app/widgets/region_selector.dart';
 import 'package:weather_app/widgets/weather_header.dart';
 import 'package:weather_app/widgets/weather_info_card.dart';
+
+// [BARU] Import Model dan Constants untuk data wilayah
 
 class HomeView extends StatelessWidget {
   HomeView({super.key});
@@ -18,30 +21,57 @@ class HomeView extends StatelessWidget {
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Obx(() {
+          // 1. Loading State
           if (controller.isLoading.value) {
             return const Center(child: CircularProgressIndicator());
           }
 
+          // 2. Data Check
           final weather = controller.weather.value;
           if (weather == null || weather.data == null) {
-            return const Center(child: Text('No data'));
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('No data'),
+                  const SizedBox(height: 10),
+                  ElevatedButton(
+                    onPressed: () => controller.onInit(), // Coba load ulang
+                    child: const Text("Refresh"),
+                  ),
+                ],
+              ),
+            );
           }
 
           final location = weather.data!.location!;
           final forecasts = weather.data!.forecast;
           final current = forecasts.first;
-          // print(location);
-          // print(current.humidity);
 
+          // 3. Main UI
           return RefreshIndicator(
-            onRefresh: () => controller.getWeather(lat: -6.2250, lon: 106.9004),
+            // [UPDATE] onRefresh sekarang dinamis sesuai wilayah yang dipilih
+            onRefresh: () async {
+              final region = controller.selectedRegion.value;
+              await controller.getWeather(
+                lat: region.latitude,
+                lon: region.longitude,
+              );
+            },
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Pilihan Wilayah
+                  const RegionSelector(),
+
+                  // ============================================
+                  const SizedBox(height: 24),
+
                   /// HEADER
                   WeatherHeader(
+                    // location.city biasanya dari API, tapi kita sudah set context wilayah di dropdown
                     location: location,
                     date: _formatDate(current.localDatetime!.toString()),
                     temperature: current.temperature!,
@@ -120,6 +150,8 @@ class HomeView extends StatelessWidget {
   }
 }
 
+// --- HELPER FUNCTIONS ---
+
 String _formatHour(String dateTime) {
   final dt = DateTime.parse(dateTime);
   return '${dt.hour.toString().padLeft(2, '0')}:00';
@@ -131,16 +163,15 @@ String _formatDate(String dateTime) {
 }
 
 IconData _mapWeatherIcon(String? weather) {
-  switch (weather) {
-    case 'Cerah':
-      return Icons.wb_sunny;
-    case 'Cerah Berawan':
-      return Icons.wb_cloudy;
-    case 'Hujan Ringan':
-      return Icons.umbrella;
-    default:
-      return Icons.cloud;
-  }
+  // Pastikan string ini cocok dengan return API kamu (case sensitive atau tidak)
+  final w = weather?.toLowerCase() ?? '';
+
+  if (w.contains('cerah') && !w.contains('berawan')) return Icons.wb_sunny;
+  if (w.contains('berawan')) return Icons.wb_cloudy;
+  if (w.contains('hujan')) return Icons.umbrella;
+  if (w.contains('petir')) return Icons.thunderstorm;
+
+  return Icons.cloud;
 }
 
 List<Map<String, dynamic>> _buildDailyForecast(List forecasts) {
@@ -158,11 +189,11 @@ List<Map<String, dynamic>> _buildDailyForecast(List forecasts) {
     final temps = entry.value.map((e) => e.temperature!).toList();
 
     return {
-      // 'day': entry.key,
       'day': _formatDay(entry.value.first.localDatetime!),
       'weather': entry.value.first.weather,
-      'max': temps.reduce((a, b) => a > b ? a : b),
-      'min': temps.reduce((a, b) => a < b ? a : b),
+      // Menggunakan cast num agar aman jika API return int/double
+      'max': temps.reduce((a, b) => (a as num) > (b as num) ? a : b),
+      'min': temps.reduce((a, b) => (a as num) < (b as num) ? a : b),
     };
   }).toList();
 }

@@ -42,7 +42,7 @@ class MyApp extends StatelessWidget {
           centerTitle: true,
         ),
 
-        cardTheme: CardTheme(
+        cardTheme: CardThemeData(
           color: AppColors.surface,
           elevation: 4,
           shadowColor: AppColors.cardShadow,
